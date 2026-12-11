@@ -47,6 +47,6 @@ print(payout)
 paymentlink = client.get_paymentlink("2f5d9d42-a5e5-40e1-9e6d-9202861d7d50")
 print(paymentlink)
 
-checkout = client.get_checkout("REL-f2d943e40e0d40728ec35039bf458b0d")
+checkout = client.get_checkout("e275a119-5879-47fc-a7b4-aa1dd41799f0")
 print(checkout)
 

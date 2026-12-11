@@ -52,7 +52,7 @@ class Client:
         return self._get(f"v1/payouts/bank/recipient", params={"bankCode": bankCode})
     
     def get_banks(self) ->list[dict]:
-        return self._get(f"v1/payouts/banks")
+        return self._get(f"v1/payouts/banks")["banks"]
     
     def get_payout(self, reference: str) -> dict:
         return self._get(f"v1/payouts/{quote(reference, safe='')}")
