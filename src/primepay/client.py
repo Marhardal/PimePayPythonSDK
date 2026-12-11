@@ -26,20 +26,5 @@ class Client:
     def get_payment(self, reference: str) -> dict:
         return self._get(f"v1/payments/{quote(reference, safe='')}")
       
-    # def list_operators(self, country: str) -> list[dict]:
-    #     url = f"{self.base_url}/mobile-money/operators"
-    #     headers = {"Authorization": f"Bearer {self._secret_key}"}
-
-    #     response = httpx.get(url, params={"country": country}, headers=headers)
-    #     response.raise_for_status()
-
-    #     return response.json()["data"]
-    
-    # def get_payment(self, reference: str) -> dict:
-    #     url = f"{self.base_url}/v1/payments/{quote(reference, safe='')}"
-    #     headers = {"Authorization": f"Bearer {self._secret_key}"}
-        
-    #     response = httpx.get(url, headers=headers)
-    #     response.raise_for_status()
-        
-    #     return response.json()["data"]
+    def get_paymentbyorderID(self, orderId: str) -> dict:
+        return self._get(f"v1/payments/", params={"merchantOrderId": quote(orderId, safe='')}) 

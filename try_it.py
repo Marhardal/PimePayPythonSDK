@@ -17,5 +17,7 @@ for operator in operators:
     print(operator)
     
 payment = client.get_payment("TXN-H35VB5HTEHYK")
-
 print(payment)
+
+paymentbyOrderID = client.get_paymentbyorderID("1")
+print(paymentbyOrderID)
