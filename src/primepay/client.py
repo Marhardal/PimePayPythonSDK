@@ -27,4 +27,38 @@ class Client:
         return self._get(f"v1/payments/{quote(reference, safe='')}")
       
     def get_paymentbyorderID(self, orderId: str) -> dict:
-        return self._get(f"v1/payments/", params={"merchantOrderId": quote(orderId, safe='')}) 
+        return self._get(f"v1/payments/", params={"merchantOrderId": orderId})
+   
+    # 
+    def list_refunds(self, reference: str) -> list[dict]:
+        return self._get(f"v1/payments/{quote(reference)}/refunds") 
+    
+    def get_refund(self, reference: str) -> dict:
+        return self._get(f"v1/refunds/{quote(reference)}/")
+    
+    def get_account(self, accountCode: str) -> dict:
+        return self._get(f"v1/transfers/merchant-account/recipient", params={"accountCode": quote(accountCode, safe='')})
+    
+    def get_wallet(self, phone: str) -> dict:
+        return self._get(f"v1/transfers/wallet/recipient", params={"phone": quote(phone)})
+    
+    def get_transfer(self, reference: str) -> dict:
+        return self._get(f"v1/transfers/{quote(reference)}")
+    
+    def get_mobileMoney(self, provider: str, phone: str) -> dict:
+        return self._get(f"v1/payouts/mobile-money/recipient", params={"provider": quote(provider, safe=''), "phone": quote(phone, safe='')})
+    
+    def get_bank(self, bankCode: str) -> dict:
+        return self._get(f"v1/payouts/bank/recipient", params={"bankCode": bankCode})
+    
+    def get_banks(self) ->list[dict]:
+        return self._get(f"v1/payouts/banks")
+    
+    def get_payout(self, reference: str) -> dict:
+        return self._get(f"v1/payouts/{quote(reference, safe='')}")
+    
+    def get_paymentlink(self, reference: str) -> dict:
+        return self._get(f"v1/payment-links/{quote(reference, safe='')}")
+    
+    def get_checkout(self, id: str) -> dict:
+        return self._get(f"v1/checkout/sessions/{quote(id, safe='')}")
