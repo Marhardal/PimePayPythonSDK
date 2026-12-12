@@ -64,14 +64,16 @@ client = Client(
 # reactivate = client.reactivate_payment_link("7e91ecfc-494c-4e75-afa1-c5b7a11203a7")
 # print(reactivate)
 
-create_checkout_session = client.create_checkout_session(
-    1000,
-    "MWK",
-    "m12334567890",
-    "Na",
-    "https://docs.astral.sh/uv/",
-    "https://docs.astral.sh/uv/",
-    "m12334567890"
-)
-print(create_checkout_session)
+# create_checkout_session = client.create_checkout_session(
+#     1000,
+#     "MWK",
+#     "m12334567890",
+#     "Na",
+#     "https://docs.astral.sh/uv/",
+#     "https://docs.astral.sh/uv/",
+#     "m12334567890"
+# )
+# print(create_checkout_session)
 
+cancel_checkout = client.cancel_checkout_session("4cd66c5e-a1a3-4530-96ad-7937e195ec00")
+print(cancel_checkout)

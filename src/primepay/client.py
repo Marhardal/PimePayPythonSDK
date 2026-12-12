@@ -214,3 +214,10 @@ class Client:
             body["sub_merchant_account_code"] = sub_merchant_account_code
 
         return self._post("v1/checkout/sessions", body, idempotency_key)
+    
+    def cancel_checkout_session(self, id: str, 
+        idempotency_key: str | None = None) -> dict:
+        if id is None:
+            raise "ÏD is required."
+        
+        return self._post(f"v1/checkout/sessions/{id}/expire", None, idempotency_key)
