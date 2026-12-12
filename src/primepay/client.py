@@ -215,24 +215,43 @@ class Client:
 
         return self._post("v1/checkout/sessions", body, idempotency_key)
     
-    def cancel_checkout_session(self, id: str, 
-        idempotency_key: str | None = None) -> dict:
-        if id is None:
-            raise "ÏD is required."
-        
-        return self._post(f"v1/checkout/sessions/{quote(id, safe='')}/expire", None, idempotency_key)
-    
-    def pay_bank_account(self, amount: float, currency: str, bankCode: str, accountNumber: str, accountName: str, idempotency_key: str, reference: str | None, description: str | None) -> dict:
-        body = {"amount": amount, "currency": currency, "bankCode": bankCode, "accountName": accountName, "accountNumber": accountNumber}
-        
-        if reference is not None:
-            body["reference"] = reference
-            
+    def cancel_checkout_session(self, session_id: str, idempotency_key: str | None = None) -> dict:
+        if not session_id:
+            raise ValueError("session_id is required.")
+
+        return self._post(f"v1/checkout/sessions/{quote(session_id, safe='')}/expire", None, idempotency_key)
+
+    def pay_bank_account(
+        self,
+        amount: float,
+        currency: str,
+        bank_code: str,
+        account_number: str,
+        account_name: str,
+        reference: str,
+        idempotency_key: str,
+        recipient_name: str | None = None,
+        description: str | None = None,
+    ) -> dict:
+        if not idempotency_key:
+            raise ValueError("idempotency_key is required.")
+
+        body = {
+            "amount": amount,
+            "currency": currency,
+            "bankCode": bank_code,
+            "accountNumber": account_number,
+            "accountName": account_name,
+            "reference": reference,
+        }
+
+        if recipient_name is not None:
+            body["recipientName"] = recipient_name
         if description is not None:
             body["description"] = description
-            
+
         return self._post("v1/payouts/bank", body, idempotency_key)
-    
+
     def pay_mobile_money(
         self,
         amount: float,
@@ -261,5 +280,158 @@ class Client:
             body["description"] = description
 
         return self._post("v1/payouts/mobile-money", body, idempotency_key)
-    
-    
+
+    def transfer_to_wallet(
+        self,
+        amount: float,
+        currency: str,
+        phone: str,
+        idempotency_key: str,
+        description: str | None = None,
+    ) -> dict:
+        if not idempotency_key:
+            raise ValueError("idempotency_key is required.")
+
+        body = {"amount": amount, "currency": currency, "phone": phone}
+
+        if description is not None:
+            body["description"] = description
+
+        return self._post("v1/transfers/wallet", body, idempotency_key)
+
+    def transfer_to_merchant_account(
+        self,
+        amount: float,
+        currency: str,
+        account_code: str,
+        recipient_type: Literal["own_account", "other_account"],
+        idempotency_key: str,
+        description: str | None = None,
+    ) -> dict:
+        if not idempotency_key:
+            raise ValueError("idempotency_key is required.")
+
+        body = {
+            "amount": amount,
+            "currency": currency,
+            "accountCode": account_code,
+            "recipientType": recipient_type,
+        }
+
+        if description is not None:
+            body["description"] = description
+
+        return self._post("v1/transfers/merchant-account", body, idempotency_key)
+
+    def refund_payment(
+        self,
+        reference: str,
+        idempotency_key: str,
+        amount: float | None = None,
+        reason: str | None = None,
+    ) -> dict:
+        if not reference:
+            raise ValueError("reference is required.")
+        if not idempotency_key:
+            raise ValueError("idempotency_key is required.")
+
+        # No amount means a full refund. PrimePay needs an amount, so look up what is left.
+        if amount is None:
+            amount = self.list_refunds(reference)["refundable"]
+            if amount <= 0:
+                raise ValueError(f"Payment {reference} has nothing left to refund.")
+
+        body = {"amount": amount}
+
+        if reason is not None:
+            body["reason"] = reason
+
+        return self._post(f"v1/payments/{quote(reference, safe='')}/refunds", body, idempotency_key)
+
+    def create_payment(
+        self,
+        amount: float,
+        currency: str,
+        customer_phone: str,
+        provider: str,
+        merchant_order_id: str,
+        idempotency_key: str,
+        description: str | None = None,
+        email: str | None = None,
+        first_name: str | None = None,
+        last_name: str | None = None,
+        callback_url: str | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> dict:
+        if not idempotency_key:
+            raise ValueError("idempotency_key is required.")
+
+        body = self._payment_body(
+            amount, currency, customer_phone, provider, merchant_order_id,
+            description, email, first_name, last_name, callback_url, metadata,
+        )
+        return self._post("v1/payments/mobile-money", body, idempotency_key)
+
+    def create_sub_merchant_payment(
+        self,
+        sub_merchant_code: str,
+        amount: float,
+        currency: str,
+        customer_phone: str,
+        provider: str,
+        merchant_order_id: str,
+        idempotency_key: str,
+        description: str | None = None,
+        email: str | None = None,
+        first_name: str | None = None,
+        last_name: str | None = None,
+        callback_url: str | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> dict:
+        if not sub_merchant_code:
+            raise ValueError("sub_merchant_code is required.")
+        if not idempotency_key:
+            raise ValueError("idempotency_key is required.")
+
+        body = self._payment_body(
+            amount, currency, customer_phone, provider, merchant_order_id,
+            description, email, first_name, last_name, callback_url, metadata,
+        )
+        path = f"v1/sub-merchants/{quote(sub_merchant_code, safe='')}/payments/mobile-money"
+        return self._post(path, body, idempotency_key)
+
+    def _payment_body(
+        self,
+        amount: float,
+        currency: str,
+        customer_phone: str,
+        provider: str,
+        merchant_order_id: str,
+        description: str | None,
+        email: str | None,
+        first_name: str | None,
+        last_name: str | None,
+        callback_url: str | None,
+        metadata: dict[str, str] | None,
+    ) -> dict:
+        body = {
+            "amount": amount,
+            "currency": currency,
+            "customerPhone": customer_phone,
+            "provider": provider,
+            "merchantOrderId": merchant_order_id,
+        }
+
+        optional = {
+            "description": description,
+            "email": email,
+            "firstName": first_name,
+            "lastName": last_name,
+            "callbackUrl": callback_url,
+            "metadata": metadata,
+        }
+        for key, value in optional.items():
+            if value is not None:
+                body[key] = value
+
+        return body

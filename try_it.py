@@ -78,5 +78,20 @@ client = Client(
 # cancel_checkout = client.cancel_checkout_session("4cd66c5e-a1a3-4530-96ad-7937e195ec00")
 # print(cancel_checkout)
 
-pay_mobile = client.pay_mobile_money(1000, "MWK", "Airtel", "0998784631", "0998784631", "0998784631")
-print(pay_mobile)
+# pay_mobile = client.pay_mobile_money(1000, "MWK", "Airtel", "0998784631", "0998784631", "0998784631")
+# print(pay_mobile)
+
+# Calls below move or request REAL money. Uncomment one at a time, with a new idempotency key each time.
+
+# transfer = client.transfer_to_wallet(1000, "MWK", "+265998784631", idempotency_key="wallet-transfer-001")
+# print(transfer)
+
+# payment = client.create_payment(
+#     amount=1000,
+#     currency="MWK",
+#     customer_phone="+265998784631",
+#     provider="d8d0f888-3a99-4f06-9bad-153c6a36e248",  # Airtel's refId from list_operators
+#     merchant_order_id="Order-01234",
+#     idempotency_key="Order-01234",
+# )
+# print(payment)
