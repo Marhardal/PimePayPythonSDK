@@ -1,8 +1,25 @@
+from dataclasses import dataclass
+from typing import Literal
 from urllib.parse import quote
 import uuid
-from dataclasses import dataclass
+
 import httpx
-from typing import Literal
+
+
+@dataclass
+class LineItem:
+    name: str
+    unit_amount: float
+    quantity: int
+    description: str | None = None
+
+
+@dataclass
+class Customer:
+    first_name: str | None = None
+    last_name: str | None = None
+    email: str | None = None
+    phone: str | None = None
 
 
 class Client:
@@ -98,22 +115,7 @@ class Client:
             body["description"] = description
 
         return self._post("v1/payment-links", body, idempotency_key)
-    
-    @dataclass
-    class LineItem:
-        name: str
-        unit_amount: float
-        quantity: int
-        description: str
-        
-    @dataclass
-    class Customer:
-        first_name: str | None
-        last_name: str | None
-        email: str | None
-        phone: str | None
-        
-    
+
     def create_sub_merchant_payment_link(
         self,
         sub_merchant_code: str,
@@ -148,26 +150,18 @@ class Client:
         path = f"v1/sub-merchants/{quote(sub_merchant_code, safe='')}/payment-links"
         return self._post(path, body, idempotency_key)
     
-    def deactivate_payment_link(
-        self,
-        id: str,
-        idempotency_key: str | None = None
-    ) -> dict:
-        if id is None:
-            raise "Id is required."
-        
-        return self._post(f"v1/payment-links/{quote(id, safe='')}/deactivate", None, idempotency_key)
-    
-    def reactivate_payment_link(
-        self,
-        id: str,
-        idempotency_key: str | None = None  
-    ) -> dict:
-        if id is None:
-            raise "Id is required."
-        
-        return self._post(f"v1/payment-links/{quote(id, safe='')}/reactivate", self.body, idempotency_key)
-    
+    def deactivate_payment_link(self, link_id: str, idempotency_key: str | None = None) -> dict:
+        if not link_id:
+            raise ValueError("link_id is required.")
+
+        return self._post(f"v1/payment-links/{quote(link_id, safe='')}/deactivate", None, idempotency_key)
+
+    def reactivate_payment_link(self, link_id: str, idempotency_key: str | None = None) -> dict:
+        if not link_id:
+            raise ValueError("link_id is required.")
+
+        return self._post(f"v1/payment-links/{quote(link_id, safe='')}/reactivate", None, idempotency_key)
+
     def create_checkout_session(
         self,
         amount: float,
