@@ -104,6 +104,15 @@ class Client:
         name: str
         unit_amount: float
         quantity: int
+        description: str
+        
+    @dataclass
+    class Customer:
+        first_name: str | None
+        last_name: str | None
+        email: str | None
+        phone: str | None
+        
     
     def create_sub_merchant_payment_link(
         self,
@@ -157,5 +166,57 @@ class Client:
         if id is None:
             raise "Id is required."
         
-        return self._post(f"v1/payment-links/{quote(id, safe='')}/reactivate", None, idempotency_key)
+        return self._post(f"v1/payment-links/{quote(id, safe='')}/reactivate", self.body, idempotency_key)
     
+    def create_checkout_session(
+        self,
+        amount: float,
+        currency: str,
+        reference: str,
+        description: str,
+        return_url: str,
+        cancel_url: str,
+        idempotency_key: str,
+        customer: Customer | None = None,
+        line_items: list[LineItem] | None = None,
+        metadata: dict[str, str] | None = None,
+        sub_merchant_account_code: str | None = None,
+    ) -> dict:
+        if not idempotency_key:
+            raise ValueError("idempotency_key is required.")
+
+        body = {
+            "amount": amount,
+            "currency": currency,
+            "reference": reference,
+            "description": description,
+            "return_url": return_url,
+            "cancel_url": cancel_url,
+        }
+
+        if customer is not None:
+            body["customer"] = {
+                "first_name": customer.first_name,
+                "last_name": customer.last_name,
+                "email": customer.email,
+                "phone": customer.phone,
+            }
+
+        if line_items is not None:
+            body["line_items"] = [
+                {
+                    "name": item.name,
+                    "description": item.description,
+                    "quantity": item.quantity,
+                    "unit_amount": item.unit_amount,
+                }
+                for item in line_items
+            ]
+
+        if metadata is not None:
+            body["metadata"] = metadata
+
+        if sub_merchant_account_code is not None:
+            body["sub_merchant_account_code"] = sub_merchant_account_code
+
+        return self._post("v1/checkout/sessions", body, idempotency_key)
