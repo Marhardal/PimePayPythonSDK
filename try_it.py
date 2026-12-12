@@ -57,5 +57,10 @@ client = Client(
 #     idempotency_key="python-sdk-test-link-1",
 # )
 # print(link)
-deactivate = client.deactivate_payment_link("7e91ecfc-494c-4e75-afa1-c5b7a11203a7")
-print(deactivate)
+
+# deactivate = client.deactivate_payment_link("7e91ecfc-494c-4e75-afa1-c5b7a11203a7")
+# print(deactivate)
+
+reactivate = client.reactivate_payment_link("7e91ecfc-494c-4e75-afa1-c5b7a11203a7")
+print(reactivate)
+

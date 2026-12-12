@@ -1,7 +1,8 @@
 from urllib.parse import quote
 import uuid
-
+from dataclasses import dataclass
 import httpx
+from typing import Literal
 
 
 class Client:
@@ -98,6 +99,46 @@ class Client:
 
         return self._post("v1/payment-links", body, idempotency_key)
     
+    @dataclass
+    class LineItem:
+        name: str
+        unit_amount: float
+        quantity: int
+    
+    def create_sub_merchant_payment_link(
+        self,
+        sub_merchant_code: str,
+        name: str,
+        amount: float,
+        idempotency_key: str,
+        description: str | None = None,
+        items: list[LineItem] | None = None,
+        usage: Literal["once", "many"] | None = None,
+        expires_in: str | None = None,
+        collect_email: bool = False,
+    ) -> dict:
+        if not sub_merchant_code:
+            raise ValueError("sub_merchant_code is required.")
+        if not idempotency_key:
+            raise ValueError("idempotency_key is required.")
+
+        body = {"name": name, "amount": amount, "collectEmail": collect_email}
+
+        if description is not None:
+            body["description"] = description
+        if usage is not None:
+            body["usage"] = usage
+        if expires_in is not None:
+            body["expiresIn"] = expires_in
+        if items is not None:
+            body["items"] = [
+                {"name": item.name, "unitAmount": item.unit_amount, "quantity": item.quantity}
+                for item in items
+            ]
+
+        path = f"v1/sub-merchants/{quote(sub_merchant_code, safe='')}/payment-links"
+        return self._post(path, body, idempotency_key)
+    
     def deactivate_payment_link(
         self,
         id: str,
@@ -107,3 +148,14 @@ class Client:
             raise "Id is required."
         
         return self._post(f"v1/payment-links/{quote(id, safe='')}/deactivate", None, idempotency_key)
+    
+    def reactivate_payment_link(
+        self,
+        id: str,
+        idempotency_key: str | None = None  
+    ) -> dict:
+        if id is None:
+            raise "Id is required."
+        
+        return self._post(f"v1/payment-links/{quote(id, safe='')}/reactivate", None, idempotency_key)
+    
