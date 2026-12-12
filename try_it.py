@@ -11,42 +11,51 @@ client = Client(
     secret_key=os.environ["PRIMEPAY_SECRET_KEY"],
 )
 
-operators = client.list_operators("MW")
+# operators = client.list_operators("MW")
 
-for operator in operators:
-    print(operator)
+# for operator in operators:
+#     print(operator)
     
-payment = client.get_payment("TXN-H35VB5HTEHYK")
-print(payment)
+# payment = client.get_payment("TXN-H35VB5HTEHYK")
+# print(payment)
 
-paymentbyOrderID = client.get_paymentbyorderID("1")
-print(paymentbyOrderID)
+# payment_by_order_id = client.get_payment_by_order_id("1")
+# print(payment_by_order_id)
 
-# list_refunds = client.list_refunds("RFD-f46bb0cfce294e6fbafc93d2feea45e7")
-# for refund in list_refunds:
+# refund_summary = client.list_refunds("TXN-DVYNF537W445")
+# print("Still refundable:", refund_summary["refundable"])
+# for refund in refund_summary["refunds"]:
 #     print(refund)
     
-refund = client.get_refund("RFD-f46bb0cfce294e6fbafc93d2feea45e7")
-print(refund)
+# refund = client.get_refund("RFD-f46bb0cfce294e6fbafc93d2feea45e7")
+# print(refund)
 
-# wallet = client.get_wallet("+265882997445")
+# wallet = client.get_wallet("+265998784631")
 # print(wallet)
 
-# transfer =client.get_transfer("TXN-Z27PTSCFFTCW")
+# # TODO: use a real transfer reference; PrimePay has no transfer TXN-Z27PTSCFFTCW (404)
+# # transfer = client.get_transfer("TXN-Z27PTSCFFTCW")
+# # print(transfer)
 
-# mobileMoney = client.get_mobileMoney("TNM", " +265 882 99 74 45")
-# print(mobileMoney)
+# mobile_money = client.get_mobile_money("TNM", "+265 882 99 74 45")
+# print(mobile_money)
 
-banks = client.get_banks()
-for bank in banks:
-    print(bank)
+# banks = client.get_banks()
+# for bank in banks:
+#     print(bank)
     
-payout = client.get_payout("PO-8c2fa8d322364e02b392197dfb5846f5")
-print(payout)
+# payout = client.get_payout("PO-8c2fa8d322364e02b392197dfb5846f5")
+# print(payout)
 
-paymentlink = client.get_paymentlink("2f5d9d42-a5e5-40e1-9e6d-9202861d7d50")
-print(paymentlink)
+# checkout = client.get_checkout("e275a119-5879-47fc-a7b4-aa1dd41799f0")
+# print(checkout)
 
-checkout = client.get_checkout("e275a119-5879-47fc-a7b4-aa1dd41799f0")
-print(checkout)
-
+# link = client.create_payment_link(
+#     name="SDK test - do not pay",
+#     amount=100,
+#     description="Testing the Python SDK",
+#     idempotency_key="python-sdk-test-link-1",
+# )
+# print(link)
+deactivate = client.deactivate_payment_link("7e91ecfc-494c-4e75-afa1-c5b7a11203a7")
+print(deactivate)
