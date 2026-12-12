@@ -220,4 +220,46 @@ class Client:
         if id is None:
             raise "ÏD is required."
         
-        return self._post(f"v1/checkout/sessions/{id}/expire", None, idempotency_key)
+        return self._post(f"v1/checkout/sessions/{quote(id, safe='')}/expire", None, idempotency_key)
+    
+    def pay_bank_account(self, amount: float, currency: str, bankCode: str, accountNumber: str, accountName: str, idempotency_key: str, reference: str | None, description: str | None) -> dict:
+        body = {"amount": amount, "currency": currency, "bankCode": bankCode, "accountName": accountName, "accountNumber": accountNumber}
+        
+        if reference is not None:
+            body["reference"] = reference
+            
+        if description is not None:
+            body["description"] = description
+            
+        return self._post("v1/payouts/bank", body, idempotency_key)
+    
+    def pay_mobile_money(
+        self,
+        amount: float,
+        currency: str,
+        provider: str,
+        phone: str,
+        reference: str,
+        idempotency_key: str,
+        recipient_name: str | None = None,
+        description: str | None = None,
+    ) -> dict:
+        if not idempotency_key:
+            raise ValueError("idempotency_key is required.")
+
+        body = {
+            "amount": amount,
+            "currency": currency,
+            "provider": provider,
+            "phone": phone,
+            "reference": reference,
+        }
+
+        if recipient_name is not None:
+            body["recipientName"] = recipient_name
+        if description is not None:
+            body["description"] = description
+
+        return self._post("v1/payouts/mobile-money", body, idempotency_key)
+    
+    

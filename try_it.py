@@ -75,5 +75,8 @@ client = Client(
 # )
 # print(create_checkout_session)
 
-cancel_checkout = client.cancel_checkout_session("4cd66c5e-a1a3-4530-96ad-7937e195ec00")
-print(cancel_checkout)
+# cancel_checkout = client.cancel_checkout_session("4cd66c5e-a1a3-4530-96ad-7937e195ec00")
+# print(cancel_checkout)
+
+pay_mobile = client.pay_mobile_money(1000, "MWK", "Airtel", "0998784631", "0998784631", "0998784631")
+print(pay_mobile)
