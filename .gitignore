@@ -14,3 +14,6 @@ wheels/
 
 # Test cache
 .pytest_cache/
+
+# Local scratch script with real references (see examples/ for shareable code)
+try_it.py
