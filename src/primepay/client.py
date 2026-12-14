@@ -22,6 +22,74 @@ class Customer:
     phone: str | None = None
 
 
+class PrimePayError(Exception):
+    """Raised when PrimePay returns an error, or a response that cannot be read."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        code: str | None = None,
+        request_id: str | None = None,
+        body: object = None,
+    ):
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+        self.code = code
+        self.request_id = request_id
+        self.body = body
+
+    def __str__(self) -> str:
+        details = [f"HTTP {self.status_code}"] if self.status_code is not None else []
+        if self.code:
+            details.append(f"code {self.code}")
+        if self.request_id:
+            details.append(f"request {self.request_id}")
+        return f"{self.message} ({', '.join(details)})" if details else self.message
+
+
+def _require(**values: object) -> None:
+    for name, value in values.items():
+        if value is None or (isinstance(value, str) and not value.strip()):
+            raise ValueError(f"{name} is required.")
+
+
+def _without_none(values: dict) -> dict:
+    return {key: value for key, value in values.items() if value is not None}
+
+
+def _read_json(response: httpx.Response):
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
+def _error_from(response: httpx.Response) -> PrimePayError:
+    body = _read_json(response)
+    message = code = None
+
+    if isinstance(body, dict):
+        error = body.get("error")
+        if isinstance(error, dict):
+            message = error.get("message")
+            code = error.get("code")
+        elif isinstance(error, str):
+            message = error
+        message = body.get("message") or message
+        code = body.get("code") or code
+
+    return PrimePayError(
+        str(message) if message else f"PrimePay request failed with HTTP {response.status_code}.",
+        status_code=response.status_code,
+        code=str(code) if code is not None else None,
+        request_id=response.headers.get("x-request-id"),
+        body=body if body is not None else response.text,
+    )
+
+
 class Client:
     def __init__(self, base_url: str, secret_key: str, api_version: str = "v1"):
         self.base_url = base_url.rstrip("/")
@@ -33,19 +101,30 @@ class Client:
             return f"{self.base_url}/{self.api_version}/{path}"
         return f"{self.base_url}/{path}"
 
-    def _get(self, path: str, params: dict | None = None, versioned: bool = True):
-        url = self._url(path, versioned)
-        headers = {"Authorization": f"Bearer {self._secret_key}"}
+    def _handle(self, response: httpx.Response):
+        if response.status_code >= 400:
+            raise _error_from(response)
 
-        response = httpx.get(url, params=params, headers=headers, timeout=30)
-        response.raise_for_status()
-
-        body = response.json()
+        body = _read_json(response)
+        if body is None:
+            raise PrimePayError(
+                "PrimePay returned a response that is not JSON.",
+                status_code=response.status_code,
+                request_id=response.headers.get("x-request-id"),
+                body=response.text,
+            )
 
         if isinstance(body, dict) and "data" in body:
             return body["data"]
 
         return body
+
+    def _get(self, path: str, params: dict | None = None, versioned: bool = True):
+        url = self._url(path, versioned)
+        headers = {"Authorization": f"Bearer {self._secret_key}"}
+
+        response = httpx.get(url, params=params, headers=headers, timeout=30)
+        return self._handle(response)
 
     def _post(self, path: str, body: dict | None = None, idempotency_key: str | None = None):
         url = self._url(path)
@@ -56,57 +135,72 @@ class Client:
         }
 
         response = httpx.post(url, json=body, headers=headers, timeout=30)
-        response.raise_for_status()
-
-        result = response.json()
-
-        if isinstance(result, dict) and "data" in result:
-            return result["data"]
-
-        return result
+        return self._handle(response)
 
     def list_operators(self, country: str) -> list[dict]:
+        _require(country=country)
+        country = country.strip().upper()
+        # PrimePay answers an unknown country with an empty list, not an error, so check it here.
+        if len(country) != 2 or not country.isalpha():
+            raise ValueError("country must be a two-letter ISO code, for example 'MW'.")
         return self._get("mobile-money/operators", params={"country": country}, versioned=False)
 
     def get_payment(self, reference: str) -> dict:
+        _require(reference=reference)
         return self._get(f"payments/{quote(reference, safe='')}")
 
     def get_payment_by_order_id(self, order_id: str) -> dict:
+        _require(order_id=order_id)
         return self._get("payments/", params={"merchantOrderId": order_id})
 
     def list_refunds(self, reference: str) -> dict:
+        _require(reference=reference)
         return self._get(f"payments/{quote(reference, safe='')}/refunds")
 
     def get_refund(self, reference: str) -> dict:
+        _require(reference=reference)
         return self._get(f"refunds/{quote(reference, safe='')}")
 
     def get_account(self, account_code: str) -> dict:
+        _require(account_code=account_code)
         return self._get("transfers/merchant-account/recipient", params={"accountCode": account_code})
 
     def get_wallet(self, phone: str) -> dict:
+        _require(phone=phone)
         return self._get("transfers/wallet/recipient", params={"phone": phone})
 
     def get_transfer(self, reference: str) -> dict:
+        _require(reference=reference)
         return self._get(f"transfers/{quote(reference, safe='')}")
 
     def get_mobile_money(self, provider: str, phone: str) -> dict:
+        _require(provider=provider, phone=phone)
         return self._get("payouts/mobile-money/recipient", params={"provider": provider, "phone": phone.strip()})
 
     def get_bank(self, bank_code: str) -> dict:
+        _require(bank_code=bank_code)
         return self._get("payouts/bank/recipient", params={"bankCode": bank_code})
 
     def get_banks(self) -> list[dict]:
-        return self._get("payouts/banks")["banks"]
+        result = self._get("payouts/banks")
+        if isinstance(result, dict):
+            result = result.get("banks")
+        if not isinstance(result, list):
+            raise PrimePayError("PrimePay returned an unexpected response for the bank list.", body=result)
+        return result
 
     def get_payout(self, reference: str) -> dict:
+        _require(reference=reference)
         return self._get(f"payouts/{quote(reference, safe='')}")
 
     def get_payment_link(self, reference: str) -> dict:
+        _require(reference=reference)
         return self._get(f"payment-links/{quote(reference, safe='')}")
 
     def get_checkout(self, session_id: str) -> dict:
+        _require(session_id=session_id)
         return self._get(f"checkout/sessions/{quote(session_id, safe='')}")
-    
+
     def create_payment_link(
         self,
         name: str,
@@ -149,7 +243,12 @@ class Client:
             body["expiresIn"] = expires_in
         if items is not None:
             body["items"] = [
-                {"name": item.name, "unitAmount": item.unit_amount, "quantity": item.quantity}
+                _without_none({
+                    "name": item.name,
+                    "unitAmount": item.unit_amount,
+                    "quantity": item.quantity,
+                    "description": item.description,
+                })
                 for item in items
             ]
 
@@ -195,21 +294,21 @@ class Client:
         }
 
         if customer is not None:
-            body["customer"] = {
+            body["customer"] = _without_none({
                 "first_name": customer.first_name,
                 "last_name": customer.last_name,
                 "email": customer.email,
                 "phone": customer.phone,
-            }
+            })
 
         if line_items is not None:
             body["line_items"] = [
-                {
+                _without_none({
                     "name": item.name,
                     "description": item.description,
                     "quantity": item.quantity,
                     "unit_amount": item.unit_amount,
-                }
+                })
                 for item in line_items
             ]
 

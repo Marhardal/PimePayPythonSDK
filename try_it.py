@@ -11,7 +11,7 @@ client = Client(
     secret_key=os.environ["PRIMEPAY_SECRET_KEY"],
 )
 
-operators = client.list_operators("MW")
+operators = client.list_operators("Mz")
 
 for operator in operators:
     print(operator)

@@ -19,18 +19,16 @@ class Call:
 
 
 class FakeResponse:
-    def __init__(self, payload, status_code: int = 200):
+    def __init__(self, payload, status_code: int = 200, headers: dict | None = None, text: str | None = None):
         self._payload = payload
         self.status_code = status_code
+        self.headers = httpx.Headers(headers or {})
+        self.text = text if text is not None else repr(payload)
 
     def json(self):
+        if isinstance(self._payload, Exception):
+            raise self._payload
         return self._payload
-
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            request = httpx.Request("GET", BASE_URL)
-            response = httpx.Response(self.status_code, request=request)
-            raise httpx.HTTPStatusError("error", request=request, response=response)
 
 
 class FakeHttp:
@@ -40,18 +38,25 @@ class FakeHttp:
         self.calls: list[Call] = []
         self.payload = {"data": {}}
         self.status_code = 200
+        self.headers: dict = {}
+        self.text: str | None = None
 
-    def respond(self, payload, status_code: int = 200):
+    def respond(self, payload, status_code: int = 200, headers: dict | None = None, text: str | None = None):
         self.payload = payload
         self.status_code = status_code
+        self.headers = headers or {}
+        self.text = text
+
+    def _response(self) -> FakeResponse:
+        return FakeResponse(self.payload, self.status_code, self.headers, self.text)
 
     def get(self, url, params=None, headers=None, timeout=None):
         self.calls.append(Call("GET", url, params=params, headers=headers or {}))
-        return FakeResponse(self.payload, self.status_code)
+        return self._response()
 
     def post(self, url, json=None, headers=None, timeout=None):
         self.calls.append(Call("POST", url, json=json, headers=headers or {}))
-        return FakeResponse(self.payload, self.status_code)
+        return self._response()
 
     @property
     def last(self) -> Call:

@@ -1,7 +1,6 @@
-import httpx
 import pytest
 
-from primepay.client import Client, Customer, LineItem
+from primepay.client import Client, Customer, LineItem, PrimePayError
 
 from conftest import BASE_URL, SECRET_KEY
 
@@ -28,6 +27,18 @@ def test_custom_api_version(version):
 def test_custom_api_version_is_used_for_requests(http):
     Client(BASE_URL, SECRET_KEY, api_version="v2").get_payment("P1")
     assert http.last.url == f"{BASE_URL}/v2/payments/P1"
+
+
+@pytest.mark.parametrize("country", ["MWI", "M", "M1", "Malawi"])
+def test_list_operators_rejects_non_iso_country(client, http, country):
+    with pytest.raises(ValueError, match="two-letter ISO code"):
+        client.list_operators(country)
+    assert http.calls == []
+
+
+def test_list_operators_normalises_country(client, http):
+    client.list_operators(" mw ")
+    assert http.last.params == {"country": "MW"}
 
 
 def test_list_operators_is_unversioned(client, http):
@@ -69,10 +80,41 @@ def test_response_without_envelope_is_returned_as_is(client, http):
     assert client.list_operators("MW") == [{"code": "AIRTEL"}]
 
 
-def test_http_error_is_raised(client, http):
-    http.respond({"error": "nope"}, status_code=404)
-    with pytest.raises(httpx.HTTPStatusError):
-        client.get_payment("missing")
+def test_api_error_carries_details(client, http):
+    http.respond(
+        {"message": "Insufficient balance", "code": "insufficient_funds"},
+        status_code=402,
+        headers={"X-Request-Id": "req_1"},
+    )
+    with pytest.raises(PrimePayError) as caught:
+        client.get_payment("P1")
+    error = caught.value
+    assert (error.message, error.code, error.status_code, error.request_id) == (
+        "Insufficient balance", "insufficient_funds", 402, "req_1",
+    )
+    assert str(error) == "Insufficient balance (HTTP 402, code insufficient_funds, request req_1)"
+
+
+def test_api_error_nested_under_error_key(client, http):
+    http.respond({"error": {"message": "Not found", "code": "not_found"}}, status_code=404)
+    with pytest.raises(PrimePayError) as caught:
+        client.get_payment("P1")
+    assert (caught.value.message, caught.value.code) == ("Not found", "not_found")
+
+
+def test_api_error_without_json_body(client, http):
+    http.respond(ValueError("not json"), status_code=502, text="<html>Bad gateway</html>")
+    with pytest.raises(PrimePayError) as caught:
+        client.create_payment_link("Shirt", 100)
+    assert caught.value.status_code == 502
+    assert caught.value.body == "<html>Bad gateway</html>"
+    assert "HTTP 502" in caught.value.message
+
+
+def test_success_without_json_body_raises(client, http):
+    http.respond(ValueError("not json"), text="OK")
+    with pytest.raises(PrimePayError, match="not JSON"):
+        client.get_payment("P1")
 
 
 # --- GET endpoints ---------------------------------------------------------------
@@ -102,10 +144,43 @@ def test_get_endpoints(client, http, method, args, path, params):
     assert http.last.params == params
 
 
-def test_get_banks_returns_bank_list(client, http):
-    http.respond({"data": {"banks": [{"code": "NBM"}]}})
+@pytest.mark.parametrize("payload", [{"data": {"banks": [{"code": "NBM"}]}}, {"data": [{"code": "NBM"}]}])
+def test_get_banks_returns_bank_list(client, http, payload):
+    http.respond(payload)
     assert client.get_banks() == [{"code": "NBM"}]
     assert http.last.url == f"{V1}/payouts/banks"
+
+
+def test_get_banks_unexpected_shape_raises(client, http):
+    http.respond({"data": {"something": "else"}})
+    with pytest.raises(PrimePayError, match="bank list"):
+        client.get_banks()
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda c: c.list_operators(""),
+        lambda c: c.get_payment(""),
+        lambda c: c.get_payment("   "),
+        lambda c: c.get_payment_by_order_id(""),
+        lambda c: c.list_refunds(""),
+        lambda c: c.get_refund(""),
+        lambda c: c.get_account(""),
+        lambda c: c.get_wallet(""),
+        lambda c: c.get_transfer(""),
+        lambda c: c.get_mobile_money("", "0991"),
+        lambda c: c.get_mobile_money("airtel", None),
+        lambda c: c.get_bank(""),
+        lambda c: c.get_payout(""),
+        lambda c: c.get_payment_link(""),
+        lambda c: c.get_checkout(""),
+    ],
+)
+def test_lookups_reject_empty_ids(client, http, call):
+    with pytest.raises(ValueError, match="is required"):
+        call(client)
+    assert http.calls == []
 
 
 # --- Payment links ---------------------------------------------------------------
@@ -120,7 +195,8 @@ def test_create_payment_link(client, http):
 def test_create_sub_merchant_payment_link(client, http):
     client.create_sub_merchant_payment_link(
         "SUB 1", "Shirt", 100, "idem-1",
-        items=[LineItem("Shirt", 50, 2)], usage="once", expires_in="1d",
+        items=[LineItem("Shirt", 50, 2, description="Blue"), LineItem("Cap", 20, 1)],
+        usage="once", expires_in="1d",
     )
     assert http.last.url == f"{V1}/sub-merchants/SUB%201/payment-links"
     assert http.last.json == {
@@ -129,7 +205,10 @@ def test_create_sub_merchant_payment_link(client, http):
         "collectEmail": False,
         "usage": "once",
         "expiresIn": "1d",
-        "items": [{"name": "Shirt", "unitAmount": 50, "quantity": 2}],
+        "items": [
+            {"name": "Shirt", "unitAmount": 50, "quantity": 2, "description": "Blue"},
+            {"name": "Cap", "unitAmount": 20, "quantity": 1},
+        ],
     }
 
 
@@ -147,7 +226,7 @@ def test_create_checkout_session(client, http):
     client.create_checkout_session(
         100, "MWK", "REF1", "Order", "https://r", "https://c", "idem-1",
         customer=Customer(first_name="Ann", email="a@example.test"),
-        line_items=[LineItem("Shirt", 50, 2, description="Blue")],
+        line_items=[LineItem("Shirt", 50, 2, description="Blue"), LineItem("Cap", 20, 1)],
         metadata={"k": "v"},
         sub_merchant_account_code="SUB1",
     )
@@ -159,8 +238,11 @@ def test_create_checkout_session(client, http):
         "description": "Order",
         "return_url": "https://r",
         "cancel_url": "https://c",
-        "customer": {"first_name": "Ann", "last_name": None, "email": "a@example.test", "phone": None},
-        "line_items": [{"name": "Shirt", "description": "Blue", "quantity": 2, "unit_amount": 50}],
+        "customer": {"first_name": "Ann", "email": "a@example.test"},
+        "line_items": [
+            {"name": "Shirt", "description": "Blue", "quantity": 2, "unit_amount": 50},
+            {"name": "Cap", "quantity": 1, "unit_amount": 20},
+        ],
         "metadata": {"k": "v"},
         "sub_merchant_account_code": "SUB1",
     }
