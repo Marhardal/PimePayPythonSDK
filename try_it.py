@@ -11,10 +11,10 @@ client = Client(
     secret_key=os.environ["PRIMEPAY_SECRET_KEY"],
 )
 
-# operators = client.list_operators("MW")
+operators = client.list_operators("MW")
 
-# for operator in operators:
-#     print(operator)
+for operator in operators:
+    print(operator)
     
 # payment = client.get_payment("TXN-H35VB5HTEHYK")
 # print(payment)

@@ -23,12 +23,18 @@ class Customer:
 
 
 class Client:
-    def __init__(self, base_url: str, secret_key: str):
+    def __init__(self, base_url: str, secret_key: str, api_version: str = "v1"):
         self.base_url = base_url.rstrip("/")
+        self.api_version = api_version.strip("/")
         self._secret_key = secret_key
 
-    def _get(self, path: str, params: dict | None = None):
-        url = f"{self.base_url}/{path}"
+    def _url(self, path: str, versioned: bool = True) -> str:
+        if versioned:
+            return f"{self.base_url}/{self.api_version}/{path}"
+        return f"{self.base_url}/{path}"
+
+    def _get(self, path: str, params: dict | None = None, versioned: bool = True):
+        url = self._url(path, versioned)
         headers = {"Authorization": f"Bearer {self._secret_key}"}
 
         response = httpx.get(url, params=params, headers=headers, timeout=30)
@@ -42,7 +48,7 @@ class Client:
         return body
 
     def _post(self, path: str, body: dict | None = None, idempotency_key: str | None = None):
-        url = f"{self.base_url}/{path}"
+        url = self._url(path)
         headers = {
             "Authorization": f"Bearer {self._secret_key}",
             "Secret-key": self._secret_key,
@@ -60,46 +66,46 @@ class Client:
         return result
 
     def list_operators(self, country: str) -> list[dict]:
-        return self._get("mobile-money/operators", params={"country": country})
+        return self._get("mobile-money/operators", params={"country": country}, versioned=False)
 
     def get_payment(self, reference: str) -> dict:
-        return self._get(f"v1/payments/{quote(reference, safe='')}")
+        return self._get(f"payments/{quote(reference, safe='')}")
 
     def get_payment_by_order_id(self, order_id: str) -> dict:
-        return self._get("v1/payments/", params={"merchantOrderId": order_id})
+        return self._get("payments/", params={"merchantOrderId": order_id})
 
     def list_refunds(self, reference: str) -> dict:
-        return self._get(f"v1/payments/{quote(reference, safe='')}/refunds")
+        return self._get(f"payments/{quote(reference, safe='')}/refunds")
 
     def get_refund(self, reference: str) -> dict:
-        return self._get(f"v1/refunds/{quote(reference, safe='')}")
+        return self._get(f"refunds/{quote(reference, safe='')}")
 
     def get_account(self, account_code: str) -> dict:
-        return self._get("v1/transfers/merchant-account/recipient", params={"accountCode": account_code})
+        return self._get("transfers/merchant-account/recipient", params={"accountCode": account_code})
 
     def get_wallet(self, phone: str) -> dict:
-        return self._get("v1/transfers/wallet/recipient", params={"phone": phone})
+        return self._get("transfers/wallet/recipient", params={"phone": phone})
 
     def get_transfer(self, reference: str) -> dict:
-        return self._get(f"v1/transfers/{quote(reference, safe='')}")
+        return self._get(f"transfers/{quote(reference, safe='')}")
 
     def get_mobile_money(self, provider: str, phone: str) -> dict:
-        return self._get("v1/payouts/mobile-money/recipient", params={"provider": provider, "phone": phone.strip()})
+        return self._get("payouts/mobile-money/recipient", params={"provider": provider, "phone": phone.strip()})
 
     def get_bank(self, bank_code: str) -> dict:
-        return self._get("v1/payouts/bank/recipient", params={"bankCode": bank_code})
+        return self._get("payouts/bank/recipient", params={"bankCode": bank_code})
 
     def get_banks(self) -> list[dict]:
-        return self._get("v1/payouts/banks")["banks"]
+        return self._get("payouts/banks")["banks"]
 
     def get_payout(self, reference: str) -> dict:
-        return self._get(f"v1/payouts/{quote(reference, safe='')}")
+        return self._get(f"payouts/{quote(reference, safe='')}")
 
     def get_payment_link(self, reference: str) -> dict:
-        return self._get(f"v1/payment-links/{quote(reference, safe='')}")
+        return self._get(f"payment-links/{quote(reference, safe='')}")
 
     def get_checkout(self, session_id: str) -> dict:
-        return self._get(f"v1/checkout/sessions/{quote(session_id, safe='')}")
+        return self._get(f"checkout/sessions/{quote(session_id, safe='')}")
     
     def create_payment_link(
         self,
@@ -114,7 +120,7 @@ class Client:
         if description is not None:
             body["description"] = description
 
-        return self._post("v1/payment-links", body, idempotency_key)
+        return self._post("payment-links", body, idempotency_key)
 
     def create_sub_merchant_payment_link(
         self,
@@ -147,20 +153,20 @@ class Client:
                 for item in items
             ]
 
-        path = f"v1/sub-merchants/{quote(sub_merchant_code, safe='')}/payment-links"
+        path = f"sub-merchants/{quote(sub_merchant_code, safe='')}/payment-links"
         return self._post(path, body, idempotency_key)
     
     def deactivate_payment_link(self, link_id: str, idempotency_key: str | None = None) -> dict:
         if not link_id:
             raise ValueError("link_id is required.")
 
-        return self._post(f"v1/payment-links/{quote(link_id, safe='')}/deactivate", None, idempotency_key)
+        return self._post(f"payment-links/{quote(link_id, safe='')}/deactivate", None, idempotency_key)
 
     def reactivate_payment_link(self, link_id: str, idempotency_key: str | None = None) -> dict:
         if not link_id:
             raise ValueError("link_id is required.")
 
-        return self._post(f"v1/payment-links/{quote(link_id, safe='')}/reactivate", None, idempotency_key)
+        return self._post(f"payment-links/{quote(link_id, safe='')}/reactivate", None, idempotency_key)
 
     def create_checkout_session(
         self,
@@ -213,13 +219,13 @@ class Client:
         if sub_merchant_account_code is not None:
             body["sub_merchant_account_code"] = sub_merchant_account_code
 
-        return self._post("v1/checkout/sessions", body, idempotency_key)
+        return self._post("checkout/sessions", body, idempotency_key)
     
     def cancel_checkout_session(self, session_id: str, idempotency_key: str | None = None) -> dict:
         if not session_id:
             raise ValueError("session_id is required.")
 
-        return self._post(f"v1/checkout/sessions/{quote(session_id, safe='')}/expire", None, idempotency_key)
+        return self._post(f"checkout/sessions/{quote(session_id, safe='')}/expire", None, idempotency_key)
 
     def pay_bank_account(
         self,
@@ -250,7 +256,7 @@ class Client:
         if description is not None:
             body["description"] = description
 
-        return self._post("v1/payouts/bank", body, idempotency_key)
+        return self._post("payouts/bank", body, idempotency_key)
 
     def pay_mobile_money(
         self,
@@ -279,7 +285,7 @@ class Client:
         if description is not None:
             body["description"] = description
 
-        return self._post("v1/payouts/mobile-money", body, idempotency_key)
+        return self._post("payouts/mobile-money", body, idempotency_key)
 
     def transfer_to_wallet(
         self,
@@ -297,7 +303,7 @@ class Client:
         if description is not None:
             body["description"] = description
 
-        return self._post("v1/transfers/wallet", body, idempotency_key)
+        return self._post("transfers/wallet", body, idempotency_key)
 
     def transfer_to_merchant_account(
         self,
@@ -321,7 +327,7 @@ class Client:
         if description is not None:
             body["description"] = description
 
-        return self._post("v1/transfers/merchant-account", body, idempotency_key)
+        return self._post("transfers/merchant-account", body, idempotency_key)
 
     def refund_payment(
         self,
@@ -346,7 +352,7 @@ class Client:
         if reason is not None:
             body["reason"] = reason
 
-        return self._post(f"v1/payments/{quote(reference, safe='')}/refunds", body, idempotency_key)
+        return self._post(f"payments/{quote(reference, safe='')}/refunds", body, idempotency_key)
 
     def create_payment(
         self,
@@ -370,7 +376,7 @@ class Client:
             amount, currency, customer_phone, provider, merchant_order_id,
             description, email, first_name, last_name, callback_url, metadata,
         )
-        return self._post("v1/payments/mobile-money", body, idempotency_key)
+        return self._post("payments/mobile-money", body, idempotency_key)
 
     def create_sub_merchant_payment(
         self,
@@ -397,7 +403,7 @@ class Client:
             amount, currency, customer_phone, provider, merchant_order_id,
             description, email, first_name, last_name, callback_url, metadata,
         )
-        path = f"v1/sub-merchants/{quote(sub_merchant_code, safe='')}/payments/mobile-money"
+        path = f"sub-merchants/{quote(sub_merchant_code, safe='')}/payments/mobile-money"
         return self._post(path, body, idempotency_key)
 
     def _payment_body(
